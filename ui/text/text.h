@@ -17,7 +17,7 @@
 
 #include <any>
 
-class Painter;
+class QPainter;
 
 namespace anim {
 enum class type : uchar;
@@ -36,7 +36,7 @@ class SpoilerMessCached;
 extern const QString kQEllipsis;
 extern const QString kQBullet;
 
-inline constexpr auto kQFixedMax = (INT_MAX / 256);
+inline constexpr auto kQFixedMax = (std::numeric_limits<int>::max() / 256);
 
 } // namespace Ui
 
@@ -147,6 +147,12 @@ struct StateRequestElided : StateRequest {
 	int removeFromEnd = 0;
 };
 
+struct CustomEmojiLinkTexts {
+	QString tooltip;
+	QString copyText;
+	QString copyContextItemText;
+};
+
 class SpoilerMessCache {
 public:
 	explicit SpoilerMessCache(int capacity);
@@ -248,6 +254,19 @@ struct HighlightInfoRequest {
 	QPainterPath *outPath = nullptr;
 };
 
+struct HighlightRectsRequest {
+	QPoint position;
+	GeometryDescriptor geometry;
+	style::align align = style::al_left;
+	QRect clip;
+	float64 ratio = 1.;
+};
+
+struct LetterRect {
+	TextSelection range;
+	QRect rect;
+};
+
 struct PaintContext {
 	QPoint position;
 	int outerWidth = 0; // For automatic RTL Ui inversion.
@@ -279,6 +298,8 @@ struct PaintContext {
 	bool elisionMiddle = false;
 	bool useFullWidth = false; // !(width = min(availableWidth, maxWidth()))
 	const LinePostprocess *linePostprocess = nullptr;
+	// Kept by the emoji. Return false to use its original repaint callback.
+	Fn<bool(QRect)> repaintEmoji;
 };
 
 class String {
@@ -357,7 +378,8 @@ public:
 	[[nodiscard]] bool hasCustomEmoji() const;
 	void setCustomEmojiClickHandler(
 		Fn<bool(QStringView)> predicate,
-		Fn<void(QStringView, ClickContext)> callback);
+		Fn<void(QStringView, ClickContext)> callback,
+		Fn<CustomEmojiLinkTexts(QStringView)> texts = nullptr);
 
 	[[nodiscard]] bool hasCollapsedBlockquots() const;
 	[[nodiscard]] bool blockquoteCollapsed(int index) const;
@@ -386,13 +408,81 @@ public:
 		QPoint point,
 		GeometryDescriptor geometry,
 		StateRequest request = StateRequest()) const;
+	[[nodiscard]] std::vector<QRect> countHighlightRects(
+		std::span<const TextSelection> ranges,
+		const HighlightRectsRequest &request) const;
+	[[nodiscard]] std::vector<LetterRect> countLetterRects(
+		TextSelection range,
+		const HighlightRectsRequest &request) const;
 
-	void draw(Painter &p, int32 left, int32 top, int32 width, style::align align = style::al_left, int32 yFrom = 0, int32 yTo = -1, TextSelection selection = { 0, 0 }, bool fullWidthSelection = true) const;
-	void drawElided(Painter &p, int32 left, int32 top, int32 width, int32 lines = 1, style::align align = style::al_left, int32 yFrom = 0, int32 yTo = -1, int32 removeFromEnd = 0, bool breakEverywhere = false, TextSelection selection = { 0, 0 }) const;
-	void drawLeft(Painter &p, int32 left, int32 top, int32 width, int32 outerw, style::align align = style::al_left, int32 yFrom = 0, int32 yTo = -1, TextSelection selection = { 0, 0 }) const;
-	void drawLeftElided(Painter &p, int32 left, int32 top, int32 width, int32 outerw, int32 lines = 1, style::align align = style::al_left, int32 yFrom = 0, int32 yTo = -1, int32 removeFromEnd = 0, bool breakEverywhere = false, TextSelection selection = { 0, 0 }) const;
-	void drawRight(Painter &p, int32 right, int32 top, int32 width, int32 outerw, style::align align = style::al_left, int32 yFrom = 0, int32 yTo = -1, TextSelection selection = { 0, 0 }) const;
-	void drawRightElided(Painter &p, int32 right, int32 top, int32 width, int32 outerw, int32 lines = 1, style::align align = style::al_left, int32 yFrom = 0, int32 yTo = -1, int32 removeFromEnd = 0, bool breakEverywhere = false, TextSelection selection = { 0, 0 }) const;
+	void draw(
+		QPainter &p,
+		int32 left,
+		int32 top,
+		int32 width,
+		style::align align = style::al_left,
+		int32 yFrom = 0,
+		int32 yTo = -1,
+		TextSelection selection = { 0, 0 },
+		bool fullWidthSelection = true) const;
+	void drawElided(
+		QPainter &p,
+		int32 left,
+		int32 top,
+		int32 width,
+		int32 lines = 1,
+		style::align align = style::al_left,
+		int32 yFrom = 0,
+		int32 yTo = -1,
+		int32 removeFromEnd = 0,
+		bool breakEverywhere = false,
+		TextSelection selection = { 0, 0 }) const;
+	void drawLeft(
+		QPainter &p,
+		int32 left,
+		int32 top,
+		int32 width,
+		int32 outerw,
+		style::align align = style::al_left,
+		int32 yFrom = 0,
+		int32 yTo = -1,
+		TextSelection selection = { 0, 0 }) const;
+	void drawLeftElided(
+		QPainter &p,
+		int32 left,
+		int32 top,
+		int32 width,
+		int32 outerw,
+		int32 lines = 1,
+		style::align align = style::al_left,
+		int32 yFrom = 0,
+		int32 yTo = -1,
+		int32 removeFromEnd = 0,
+		bool breakEverywhere = false,
+		TextSelection selection = { 0, 0 }) const;
+	void drawRight(
+		QPainter &p,
+		int32 right,
+		int32 top,
+		int32 width,
+		int32 outerw,
+		style::align align = style::al_left,
+		int32 yFrom = 0,
+		int32 yTo = -1,
+		TextSelection selection = { 0, 0 }) const;
+	void drawRightElided(
+		QPainter &p,
+		int32 right,
+		int32 top,
+		int32 width,
+		int32 outerw,
+		int32 lines = 1,
+		style::align align = style::al_left,
+		int32 yFrom = 0,
+		int32 yTo = -1,
+		int32 removeFromEnd = 0,
+		bool breakEverywhere = false,
+		TextSelection selection = { 0, 0 }) const;
 
 	[[nodiscard]] StateResult getState(QPoint point, int width, StateRequest request = StateRequest()) const;
 	[[nodiscard]] StateResult getStateLeft(QPoint point, int width, int outerw, StateRequest request = StateRequest()) const;
@@ -484,6 +574,7 @@ private:
 		int fullLengthOverride = -1) const;
 
 	[[nodiscard]] QuoteDetails *quoteByIndex(int index) const;
+	[[nodiscard]] const ClickHandlerPtr &linkByIndex(uint16 index) const;
 	[[nodiscard]] const style::QuoteStyle &quoteStyle(
 		not_null<QuoteDetails*> quote) const;
 	[[nodiscard]] QMargins quotePadding(QuoteDetails *quote) const;
