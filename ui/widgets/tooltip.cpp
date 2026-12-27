@@ -91,6 +91,10 @@ void Tooltip::popup(const QPoint &m, const QString &text, const style::Tooltip *
 	_point = m;
 	_st = st;
 	_text = Text::String(_st->textStyle, text, kPlainTextOptions, 1);
+	if (!_text.maxWidth() || !_text.minHeight()) {
+		Hide();
+		return;
+	}
 	accessibilityNameChanged();
 
 	_useTransparency = Platform::TranslucentWindowsSupported();
@@ -175,7 +179,7 @@ void Tooltip::popup(const QPoint &m, const QString &text, const style::Tooltip *
 }
 
 void Tooltip::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	if (_useTransparency) {
 		p.setPen(_st->textBorder);
@@ -403,7 +407,7 @@ QRect ImportantTooltip::countInner() const {
 }
 
 void ImportantTooltip::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	auto inner = countInner();
 	if (!_cache.isNull()) {

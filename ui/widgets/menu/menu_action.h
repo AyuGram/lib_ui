@@ -10,7 +10,7 @@
 #include "ui/widgets/menu/menu_item_base.h"
 #include "styles/style_widgets.h"
 
-class Painter;
+class QPainter;
 
 namespace Ui::Menu {
 
@@ -30,9 +30,6 @@ public:
 	QString accessibilityName() override {
 		return text();
 	}
-	int accessibilityChildCount() const override;
-	QAccessible::Role accessibilityChildRole() const override;
-	QAccessible::State accessibilityChildState(int index) const override;
 
 	[[nodiscard]] const style::Menu &st() const;
 
@@ -59,12 +56,12 @@ protected:
 	int contentHeight() const override;
 
 	void paintBackground(QPainter &p, bool selected);
-	void paintText(Painter &p);
+	void paintText(QPainter &p);
 
 private:
 	void updateTextWidth();
 	void changeEvent(QEvent *e) override;
-	void paint(Painter &p);
+	void paint(QPainter &p);
 
 	std::shared_ptr<Fn<void()>> _queuedCallback;
 	Text::String _text;
